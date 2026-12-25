@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="am">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ethio Bingo</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; background: #111827; color: #f9fafb; }
+    .card { background: #1f2937; padding: 14px; border-radius: 12px; margin-bottom: 12px; }
+    input, button { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: 0; box-sizing: border-box; }
+    button { background: #10b981; color: #052e16; font-weight: 700; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+    .cell { background: #374151; padding: 10px; text-align: center; border-radius: 6px; font-weight: 700; }
+    .marked { background: #059669; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Ethio Bingo</h2>
+    <div id="status">በመጫን ላይ...</div>
+    <div>ቴሌብር መቀበያ: <strong id="receiver">0973703656</strong></div>
+  </div>
+
+  <div class="card">
+    <h3>Deposit (Telebirr)</h3>
+    <input id="depAmount" type="number" placeholder="መጠን (ETB)" />
+    <input id="depRef" type="text" placeholder="Reference / Transaction ID" />
+    <button onclick="sendDeposit()">Deposit ላክ</button>
+  </div>
+
+  <div class="card">
+    <h3>75-Ball Bingo Card</h3>
+    <div id="board" class="grid"></div>
+  </div>
+
+  <script>
+    const API_BASE = "https://YOUR_BACKEND_HTTPS_URL";
+    const tg = window.Telegram?.WebApp;
+    tg?.ready();
+    tg?.expand();
+
+    function buildCard() {
+      const cols = [[1,15],[16,30],[31,45],[46,60],[61,75]];
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+      const grid = Array.from({length: 5}, () => []);
+      cols.forEach(([min, max], c) => {
+        const pool = [];
+        for (let n = min; n <= max; n++) pool.push(n);
+        pool.sort(() => Math.random() - 0.5);
+        for (let r = 0; r < 5; r++) grid[r][c] = pool[r];
+      });
+      grid[2][2] = "FREE";
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const div = document.createElement("div");
+          div.className = "cell" + (grid[r][c] === "FREE" ? " marked" : "");
+          div.textContent = grid[r][c];
+          div.onclick = () => div.classList.toggle("marked");
+          board.appendChild(div);
+        }
+      }
+    }
+
+    async function initApp() {
+      const initData = tg?.initData || "";
+      if (!API_BASE.startsWith("https://")) {
+        document.getElementById("status").textContent = "Backend HTTPS URL ገና አልተዋቀረም (Card preview ብቻ)";
+        return;
+      }
+
+      const cfg = await fetch(`${API_BASE}/config`).then(r => r.json()).catch(() => ({}));
+      if (cfg.telebirr_receiver) document.getElementById("receiver").textContent = cfg.telebirr_receiver;
+
+      if (!initData) {
+        document.getElementById("status").textContent = "Telegram ውስጥ ሲከፈት auth ይሰራል";
+        return;
+      }
+
+      const res = await fetch(`${API_BASE}/auth/telegram`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ init_data: initData })
+      });
+      const data = await res.json();
+      document.getElementById("status").textContent = `ሂሳብ: ${Number(data.balance || 0).toFixed(2)} ETB`;
+    }
+
+    async function sendDeposit() {
+      const initData = tg?.initData || "";
+      const amount = Number(document.getElementById("depAmount").value);
+      const reference_code = document.getElementById("depRef").value.trim();
+      if (!API_BASE.startsWith("https://")) return alert("በመጀመሪያ Backend HTTPS URL ያስገቡ።");
+      if (!initData) return alert("በ Telegram Mini App ውስጥ ይክፈቱ።");
+      const res = await fetch(`${API_BASE}/deposits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ init_data: initData, amount, reference_code })
+      });
+      const data = await res.json();
+      alert(res.ok ? `ተመዝግቧል #${data.entry.id}` : (data.detail || "ስህተት"));
+    }
+
+    buildCard();
+    initApp();
+  </script>
+</body>
+</html>
